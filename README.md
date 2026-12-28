@@ -45,11 +45,15 @@ organization, it's left out to the user to configure it according to their needs
 
 ### Full Example Playbook with SSL certificate
 
-By default the playbook creates a self-signed (untrusted) SSL certificate for
-the VPN endpoint. If you keep the untrusted certificate, you will also need to
-disable SSL verification on OpenWISP, although we advice against using this
-kind of setup in a production environment. You can
-install your own trusted certificate by following steps in this section.
+By default the playbook creates a self-signed SSL certificate for the VPN
+endpoint. The role adds it to the local CA store
+(`/usr/local/share/ca-certificates/wireguard_updater.crt`) and configures the
+supervisor systemd service with
+`REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt` so local supervisor
+services trust it. If the OpenWISP instance runs on another host, that host
+still needs to trust the certificate or verify it by other means, so using your
+own trusted certificate is recommended for production. You can install your own
+trusted certificate by following steps in this section.
 
 The first thing you have to do is to setup a valid domain for your wireguard
 VPN, this means your inventory file (hosts) should look like the following:

@@ -25,6 +25,47 @@
       ansible.builtin.command: supervisorctl reload
       changed_when: true
   tasks:
+    - name: Verify self-signed certificate and supervisor trust configuration
+      block:
+        - name: Read generated SSL certificate SAN
+          ansible.builtin.command:
+            argv:
+              - openssl
+              - x509
+              - -in
+              - "{{ openwisp2_wireguard_ssl_cert }}"
+              - -noout
+              - -ext
+              - subjectAltName
+          register: ssl_cert_san
+          changed_when: false
+        - name: Assert certificate has SAN
+          ansible.builtin.assert:
+            that:
+              - "('DNS:' ~ openwisp2_wireguard_ssl_common_name) in ssl_cert_san.stdout"
+        - name: Stat generated SSL certificate
+          ansible.builtin.stat:
+            path: "{{ openwisp2_wireguard_ssl_cert }}"
+          register: ssl_cert_file
+        - name: Stat local CA store certificate
+          ansible.builtin.stat:
+            path: /usr/local/share/ca-certificates/wireguard_updater.crt
+          register: local_ca_cert_file
+        - name: Assert local CA store certificate matches generated certificate
+          ansible.builtin.assert:
+            that:
+              - local_ca_cert_file.stat.exists
+              - local_ca_cert_file.stat.checksum == ssl_cert_file.stat.checksum
+        - name: Read supervisor systemd environment
+          ansible.builtin.command:
+            cmd: systemctl show supervisor.service --property=Environment
+          register: supervisor_environment
+          changed_when: false
+        - name: Assert supervisor uses the local CA bundle
+          ansible.builtin.assert:
+            that:
+              - "'REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt' in supervisor_environment.stdout"
+
     - name: Verify Ubuntu 22.04 uses Python 3.11
       when:
         - ansible_distribution == 'Ubuntu'

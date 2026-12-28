@@ -2,3 +2,9 @@
 - name: Reload supervisor
   ansible.builtin.command: supervisorctl reload
   changed_when: true
+
+- name: Restart supervisor with updated CA bundle
+  ansible.builtin.systemd:
+    name: supervisor
+    state: restarted
+    daemon_reload: true

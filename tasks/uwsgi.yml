@@ -7,6 +7,47 @@
     group: "{{ openwisp_group }}"
   tags: [ssl]
 
+- name: Check if SSL cert exists
+  ansible.builtin.stat:
+    path: "{{ openwisp2_wireguard_ssl_cert }}"
+  register: ssl_cert_stat
+  tags: [ssl]
+
+- name: Check SAN of existing self-signed SSL cert
+  become: true
+  become_user: root
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - x509
+      - -in
+      - "{{ openwisp2_wireguard_ssl_cert }}"
+      - -noout
+      - -ext
+      - subjectAltName
+  register: ssl_cert_san
+  changed_when: false
+  failed_when: false
+  when:
+    - openwisp2_wireguard_ssl_self_signed
+    - ssl_cert_stat.stat.exists
+  tags: [ssl]
+
+- name: Remove self-signed SSL cert without SAN
+  become: true
+  become_user: root
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ openwisp2_wireguard_ssl_cert }}"
+    - "{{ openwisp2_wireguard_ssl_key }}"
+  when:
+    - openwisp2_wireguard_ssl_self_signed
+    - ssl_cert_stat.stat.exists
+    - (ssl_cert_san.get('rc', 0) != 0) or ('DNS:' not in ssl_cert_san.get('stdout', ''))
+  tags: [ssl]
+
 - name: Create SSL cert if not exists yet
   become: true
   become_user: root
@@ -20,7 +61,73 @@
       -keyout {{ openwisp2_wireguard_ssl_key }}
       -out {{ openwisp2_wireguard_ssl_cert }}
       -extensions v3_ca
+      -addext "subjectAltName=DNS:{{ openwisp2_wireguard_ssl_common_name }}"
     creates: "{{ openwisp2_wireguard_ssl_cert }}"
+  notify: Reload supervisor
+  tags: [ssl]
+
+- name: Ensure local CA certificate directory exists
+  become: true
+  become_user: root
+  ansible.builtin.file:
+    path: /usr/local/share/ca-certificates
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: openwisp2_wireguard_ssl_self_signed
+  tags: [ssl]
+
+- name: Copy self-signed cert to local CA store
+  become: true
+  become_user: root
+  ansible.builtin.copy:
+    src: "{{ openwisp2_wireguard_ssl_cert }}"
+    dest: /usr/local/share/ca-certificates/wireguard_updater.crt
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  register: ssl_cert_local_ca
+  when: openwisp2_wireguard_ssl_self_signed
+  tags: [ssl]
+
+- name: Update local CA certificates
+  become: true
+  become_user: root
+  ansible.builtin.command:
+    cmd: update-ca-certificates
+  changed_when: true
+  when:
+    - openwisp2_wireguard_ssl_self_signed
+    - ssl_cert_local_ca is changed
+  tags: [ssl]
+
+- name: Ensure supervisor systemd drop-in directory exists
+  become: true
+  become_user: root
+  ansible.builtin.file:
+    path: /etc/systemd/system/supervisor.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: openwisp2_wireguard_ssl_self_signed
+  tags: [ssl]
+
+- name: Configure supervisor to trust local CA bundle
+  become: true
+  become_user: root
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/supervisor.service.d/openwisp-wireguard-ca.conf
+    content: |
+      [Service]
+      Environment=REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart supervisor with updated CA bundle
+  when: openwisp2_wireguard_ssl_self_signed
   tags: [ssl]
 
 - name: Add renewal hook for certbot

@@ -46,6 +46,7 @@
   ansible.builtin.apt:
     name:
       - supervisor
+      - ca-certificates
       - openssl
       - libssl-dev
       - libffi-dev

@@ -42,6 +42,8 @@ openwisp2_wireguard_required_variables:
 
 openwisp2_wireguard_ssl_cert: "{{ openwisp2_wireguard_path }}/ssl/server.crt"
 openwisp2_wireguard_ssl_key: "{{ openwisp2_wireguard_path }}/ssl/server.key"
+openwisp2_wireguard_ssl_self_signed: >-
+  {{ openwisp2_wireguard_ssl_cert == (openwisp2_wireguard_path ~ '/ssl/server.crt') }}
 openwisp2_wireguard_ssl_country: "US"
 openwisp2_wireguard_ssl_state: "California"
 openwisp2_wireguard_ssl_locality: "San Francisco"
